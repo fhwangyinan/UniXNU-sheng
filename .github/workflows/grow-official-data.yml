@@ -1,0 +1,51 @@
+name: Grow official macOS Data seed to 953 GiB
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  grow:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: device
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: 733ec93c4b6e41e9b08eef71c7062a9f4758418f
+          path: core
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Check out the original seed packing tool
+        run: git -C core submodule update --init --depth 1 drivers/DarwinBoot
+      - name: Verify and grow the original publicly released installation seed
+        run: |
+          mkdir -p result
+          gzip -dc device/official-seed-input/data.dbr.gz > original-data.dbr
+          echo '99dfe1aa7264eacebef3618a8411c724bce0bcfd61d2be57e879c12eb1f53cd9  original-data.dbr' | shasum -a 256 -c -
+          sudo "$(command -v python3)" core/scripts/seed-data-grow.py --gib 953 original-data.dbr result/data.dbr | tee result/grow.log
+          sudo chown "$(id -u)" result/data.dbr
+          python3 - <<'PY'
+          import hashlib, json, pathlib, struct, sys, uuid
+          sys.path.insert(0, "core/drivers/DarwinBoot/Test")
+          import packed_ramdisk
+          old, old_header = packed_ramdisk.inspect(pathlib.Path("original-data.dbr"))
+          new, header = packed_ramdisk.inspect(pathlib.Path("result/data.dbr"))
+          assert old["bytes"] == 210 * 2**30
+          assert old["encoded_sha256"] == "99dfe1aa7264eacebef3618a8411c724bce0bcfd61d2be57e879c12eb1f53cd9"
+          assert new["bytes"] == 953 * 2**30
+          assert old_header[72:88] == header[72:88]
+          assert int.from_bytes(header[40:48], "little") * 4096 >= 953 * 2**30 - 64 * 2**20
+          result = {**new, "source_sha256": old["encoded_sha256"], "container_uuid": str(uuid.UUID(bytes=header[72:88]))}
+          pathlib.Path("result/verification.json").write_text(json.dumps(result, indent=2) + "\n")
+          print(json.dumps(result, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-macos-data-953gib
+          path: result/
+          compression-level: 0
+          retention-days: 3
