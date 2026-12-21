@@ -38,6 +38,7 @@ volatile uint32_t native_aks_sel_count[SHENG_AKS_DIAG_SELECTORS];
 volatile int32_t native_aks_sel_rc[SHENG_AKS_DIAG_SELECTORS];
 volatile uint32_t native_aks_user_sel_count[SHENG_AKS_DIAG_SELECTORS];
 volatile int32_t native_aks_user_sel_rc[SHENG_AKS_DIAG_SELECTORS];
+volatile uint64_t native_aks_call_shapes[SHENG_AKS_DIAG_SELECTORS];
 volatile uint32_t native_aks_ring_seq;
 struct sheng_aks_ring_entry native_aks_ring[SHENG_AKS_DIAG_RING];
 bool native_aks_state_enabled(void) {
@@ -186,6 +187,13 @@ void native_aks_call(uint32_t selector, int32_t result) {
     }
     if ((selector != 10u && selector != 11u) || count == 1u || result != 0)
         aks_publish();
+}
+void native_aks_call_shape(uint32_t selector, uint32_t scalar_in, uint32_t scalar_out,
+                           uint32_t bytes_in, uint32_t bytes_out, uint32_t flags) {
+    if (selector >= SHENG_AKS_DIAG_SELECTORS) return;
+    __atomic_store_n(&native_aks_call_shapes[selector],
+                     sheng_aks_shape(scalar_in, scalar_out, bytes_in, bytes_out, flags),
+                     __ATOMIC_RELAXED);
 }
 void native_aks_call_detail(uint32_t selector, uint32_t scalar_in_count, uint64_t scalar_in0, int32_t result) {
     int32_t bag = 0;

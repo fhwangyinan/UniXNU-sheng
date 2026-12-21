@@ -1,4 +1,4 @@
-name: sheng macOS dual system
+name: sheng password credential ABI research
 
 on:
   workflow_dispatch:
@@ -18,9 +18,9 @@ on:
         options: ["all", "8gb", "12gb", "16gb"]
         default: "all"
       root_storage:
-        description: Build the userdata root image
+        description: Root storage builds are disabled on this experiment branch
         type: boolean
-        default: true
+        default: false
       export_build_inputs:
         description: Export cached XNU objects and the SDK for a local build
         type: boolean
@@ -32,6 +32,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: macos-lab-${{ github.ref }}-${{ inputs.export_build_inputs && 'inputs' || 'images' }}-${{ inputs.page_size }}
@@ -77,7 +78,7 @@ jobs:
             fi
           }
           CORE_REF=$(resolve_ref "UniXNU/UniXNU" "$INPUT_CORE_REF")
-          NATIVEMETAL_REF=$(resolve_ref "UniXNU/NativeMetal" "")
+          NATIVEMETAL_REF=24d15979cf470f90b312c2c5db42f41a80638e0b
           CFG_DIR=$([ "$PAGE_SIZE" = "4k" ] && echo "sheng_macos_4k" || echo "sheng_macos")
           DEFCONFIG=$([ "$PAGE_SIZE" = "4k" ] && echo "sheng_macos_4k_defconfig" || echo "sheng_macos_defconfig")
           {
@@ -214,6 +215,20 @@ jobs:
             ${{ steps.refs.outputs.work_dir }}/tree/.cache/fakeroot
             ${{ steps.refs.outputs.work_dir }}/tree/build/xnu
 
+      - name: Require non-destructive upgrade inputs
+        run: |
+          test '${{ inputs.root_storage }}' = false
+          test '${{ inputs.ram }}' = 16gb
+          test '${{ inputs.page_size }}' = 16k
+          test '${{ steps.refs.outputs.core_ref }}' = 733ec93c4b6e41e9b08eef71c7062a9f4758418f
+          python3 device/scripts/apply-aks-credential-trace.py UniXNU
+
+      - name: Recover exact existing Data seed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WORK_DIR: ${{ steps.refs.outputs.work_dir }}
+        run: python3 device/scripts/restore-original-data-seed.py "$WORK_DIR/runtime/data.dbr"
+
       - name: Select independent UniXNU partition
         run: |
           python3 device/scripts/prepare-dual-system.py
@@ -247,6 +262,25 @@ jobs:
             --gpu-backend native \
             --unixnu ../UniXNU \
             --uefi ../uefi-sheng
+
+      - name: Verify unchanged Data seed and authenticated root policy
+        env:
+          WORK_DIR: ${{ steps.refs.outputs.work_dir }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess, tempfile
+          work = pathlib.Path(os.environ["WORK_DIR"])
+          record = json.loads((work / "package.manifest.json").read_text())
+          assert record["os_profile"] == "macos-27.3-26C5035r"
+          assert record["runtime"]["inputs"]["data_ramdisk"] == "b3ff89fdcbccf47d981079975582d57ca5571b6b030c18e44cbd4d5e99b28bc2"
+          assert record["runtime"]["data_volume_uuid"] == "97C729F2-3187-4DC5-85AF-DEC52DDB9951"
+          with tempfile.TemporaryDirectory() as temp:
+              policy = pathlib.Path(temp) / "root-policy.bin"
+              subprocess.run(["mcopy", "-i", str(work / "payload/payload.img"),
+                              "::/EFI/UniXNU/Payloads/kernel.macho.vroot", str(policy)], check=True)
+              assert hashlib.sha256(policy.read_bytes()).hexdigest() == "aa8eca5c814c863a5aae8f22eeb6a889ee54c19eeb9e21f9c705dddbd4466554"
+          print("Installed root policy and Data seed are unchanged.")
+          PY
 
       - name: Build root storage
         if: inputs.root_storage

@@ -136,6 +136,12 @@ int main(void) {
     n = sheng_aks_diag_text(&maxseq, out, sizeof(out));
     assert(n > 0 && strstr(out, " 4294967295:pid=42:sel=17:in=-501:rc=0x0\n") != NULL);
 
+    sample.call_shape[76] = sheng_aks_shape(3, 0, 200, 4096, 2);
+    sample.call_shape[84] = sheng_aks_shape(4, 0, 512, 4096, 0);
+    n = sheng_aks_diag_text(&sample, out, sizeof(out));
+    assert(n > 0 && strstr(out, "credential_abi: 76:scalars-in=3:scalars-out=0:bytes-in=200:bytes-out=4096:descriptors=2"));
+    assert(strstr(out, "84:scalars-in=4:scalars-out=0:bytes-in=512:bytes-out=4096:descriptors=0"));
+
     const size_t caps[] = {0, 1, 2, 3, 16, 64, 256, 1024, SHENG_AKS_DIAG_TEXT};
     for (unsigned i = 0; i < sizeof(caps) / sizeof(caps[0]); ++i) {
         check_bounded(&busy, caps[i]);

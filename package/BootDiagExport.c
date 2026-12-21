@@ -195,6 +195,7 @@ extern volatile uint32_t native_aks_sel_count[SHENG_AKS_DIAG_SELECTORS] __attrib
 extern volatile int32_t native_aks_sel_rc[SHENG_AKS_DIAG_SELECTORS] __attribute__((weak_import));
 extern volatile uint32_t native_aks_user_sel_count[SHENG_AKS_DIAG_SELECTORS] __attribute__((weak_import));
 extern volatile int32_t native_aks_user_sel_rc[SHENG_AKS_DIAG_SELECTORS] __attribute__((weak_import));
+extern volatile uint64_t native_aks_call_shapes[SHENG_AKS_DIAG_SELECTORS] __attribute__((weak_import));
 extern volatile uint32_t native_aks_ring_seq __attribute__((weak_import));
 extern struct sheng_aks_ring_entry native_aks_ring[SHENG_AKS_DIAG_RING] __attribute__((weak_import));
 static int unixnu_aks_diag SYSCTL_HANDLER_ARGS {
@@ -215,6 +216,7 @@ static int unixnu_aks_diag SYSCTL_HANDLER_ARGS {
     diag->overflow_calls = SHENG_FAIRPLAY_LOAD(native_aks_overflow_calls);
     diag->last_overflow_sel = SHENG_FAIRPLAY_LOAD(native_aks_last_overflow_sel);
     for (unsigned s = 0; s < SHENG_AKS_DIAG_SELECTORS; ++s) {
+      if (&native_aks_call_shapes) diag->call_shape[s] = __atomic_load_n(&native_aks_call_shapes[s], __ATOMIC_RELAXED);
       if (&native_aks_sel_count) diag->count[s] = __atomic_load_n(&native_aks_sel_count[s], __ATOMIC_RELAXED);
       if (&native_aks_sel_rc) diag->last_rc[s] = __atomic_load_n(&native_aks_sel_rc[s], __ATOMIC_RELAXED);
       if (&native_aks_user_sel_count) diag->user_count[s] = __atomic_load_n(&native_aks_user_sel_count[s], __ATOMIC_RELAXED);

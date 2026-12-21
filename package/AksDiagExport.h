@@ -38,6 +38,7 @@ struct sheng_aks_diag {
     int32_t last_rc[SHENG_AKS_DIAG_SELECTORS];
     uint32_t user_count[SHENG_AKS_DIAG_SELECTORS];
     int32_t last_user_rc[SHENG_AKS_DIAG_SELECTORS];
+    uint64_t call_shape[SHENG_AKS_DIAG_SELECTORS];
     uint32_t ring_seq;
     struct sheng_aks_ring_entry ring[SHENG_AKS_DIAG_RING];
 };
@@ -87,6 +88,19 @@ static inline void sheng_aks_diag_putx(char *out, size_t limit, size_t *at, uint
     while (count > 0 && *at < limit) {
         out[(*at)++] = digits[--count];
     }
+}
+
+// A single relaxed atomic word captures the argument shape. No buffers, pointers,
+// scalar values or credential contents are copied.
+static inline uint64_t sheng_aks_shape(uint32_t si, uint32_t so,
+                                      uint32_t bi, uint32_t bo, uint32_t flags)
+{
+    uint64_t a = si > 255u ? 255u : si;
+    uint64_t b = so > 255u ? 255u : so;
+    uint64_t c = bi > 65535u ? 65535u : bi;
+    uint64_t d = bo > 65535u ? 65535u : bo;
+    return (1ull << 63) | a | (b << 8) | (c << 16) | (d << 32) |
+           ((uint64_t)(flags & 3u) << 48);
 }
 
 static inline size_t sheng_aks_diag_text(
@@ -153,6 +167,24 @@ static inline size_t sheng_aks_diag_text(
     }
     if (!any_sel) {
         sheng_aks_diag_puts(out, limit, &at, " none");
+    }
+    unsigned any_shape = 0;
+    for (unsigned sel = 0; sel < SHENG_AKS_DIAG_SELECTORS; ++sel) {
+        const uint64_t shape = d->call_shape[sel];
+        if (!(shape >> 63)) continue;
+        if (!any_shape++) sheng_aks_diag_puts(out, limit, &at, "\ncredential_abi:");
+        sheng_aks_diag_puts(out, limit, &at, " ");
+        sheng_aks_diag_putu(out, limit, &at, sel);
+        sheng_aks_diag_puts(out, limit, &at, ":scalars-in=");
+        sheng_aks_diag_putu(out, limit, &at, (uint32_t)(shape & 255u));
+        sheng_aks_diag_puts(out, limit, &at, ":scalars-out=");
+        sheng_aks_diag_putu(out, limit, &at, (uint32_t)((shape >> 8) & 255u));
+        sheng_aks_diag_puts(out, limit, &at, ":bytes-in=");
+        sheng_aks_diag_putu(out, limit, &at, (uint32_t)((shape >> 16) & 65535u));
+        sheng_aks_diag_puts(out, limit, &at, ":bytes-out=");
+        sheng_aks_diag_putu(out, limit, &at, (uint32_t)((shape >> 32) & 65535u));
+        sheng_aks_diag_puts(out, limit, &at, ":descriptors=");
+        sheng_aks_diag_putu(out, limit, &at, (uint32_t)((shape >> 48) & 3u));
     }
     sheng_aks_diag_puts(out, limit, &at, "\nrecent:");
 
