@@ -2420,8 +2420,8 @@ static size_t compose(char *out, size_t cap, uint32_t slot, unsigned now) {
     // What the plug-in could not answer: loads of the plug-in, then up to 16 'selector'@object/scope entries.
     if (&sheng_audio_diag && sheng_audio_diag()) {
       const ShengAudioDiag *d = sheng_audio_diag();
-      int n = snprintf(row, sizeof row, "[audio-props] loads=%u vol=%u sets=%u mix=%u inmiss=%u unknown=%u", d->loads, d->volume_milli, d->volume_sets,
-                       d->mix_peak, d->in_misses, d->count);
+      int n = snprintf(row, sizeof row, "[audio-props] loads=%u vol=%u sets=%u mix=%u clips=%u inmiss=%u unknown=%u", d->loads, d->volume_milli, d->volume_sets,
+                       d->mix_peak, __atomic_load_n(&d->output_mix_clips, __ATOMIC_RELAXED), d->in_misses, d->count);
       for (unsigned i = 0; i < d->count && i < 16 && n > 0 && n < (int)sizeof row - 16; ++i) {
         const uint32_t s = d->selector[i], w = d->where[i];
         n += snprintf(row + n, sizeof row - (size_t)n, " %c%c%c%c@%u%c", (char)(s >> 24), (char)(s >> 16), (char)(s >> 8), (char)s, w >> 24,

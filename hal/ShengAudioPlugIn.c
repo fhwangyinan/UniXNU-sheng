@@ -831,16 +831,21 @@ static OSStatus DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID o, Aud
         // Never write into ring slots the kernel service already consumed & cleared: doing so would leave stale samples
         // in the ring that play back one full ring wrap (1.37 s) later as a ghost echo.
         const uint64_t consumed = __atomic_load_n(&gControl->out_consumed, __ATOMIC_ACQUIRE);
-        uint32_t dropped = 0;
+        uint32_t dropped = 0, clips = 0;
         for (UInt32 i = 0; i < frames; ++i, ++t) {
             if (t < consumed) {dropped++; continue;}
             int16_t *dst = gOut + 2 * (t % SHENG_AUDIO_RING_FRAMES);
             const Float32 ramp=(Float32)(i+1)/480.0f;
             const Float32 g=ramp>=1?targetGain:startGain+(targetGain-startGain)*ramp;
             const uint32_t seed=sheng_audio_hash((uint32_t)t ^ (uint32_t)(t>>32) ^ client);
-            dst[0]=sheng_audio_quantize(dst[0]/32767.0f+src[2*i]*g,seed,src[2*i]!=0 && g>0);
-            dst[1]=sheng_audio_quantize(dst[1]/32767.0f+src[2*i+1]*g,seed^0x9e3779b9u,src[2*i+1]!=0 && g>0);
+            const Float32 mixedLeft = dst[0]/32767.0f + src[2*i]*g;
+            const Float32 mixedRight = dst[1]/32767.0f + src[2*i+1]*g;
+            clips += (mixedLeft > 1.0f || mixedLeft < -32768.0f/32767.0f);
+            clips += (mixedRight > 1.0f || mixedRight < -32768.0f/32767.0f);
+            dst[0]=sheng_audio_quantize(mixedLeft,seed,src[2*i]!=0 && g>0);
+            dst[1]=sheng_audio_quantize(mixedRight,seed^0x9e3779b9u,src[2*i+1]!=0 && g>0);
         }
+        if (clips) __atomic_fetch_add(&diag->output_mix_clips, clips, __ATOMIC_RELAXED);
         if (dropped) gControl->late_drops = gControl->late_drops + dropped;
         if (t > gControl->out_written) gControl->out_written = t;
         gControl->out_written_host = host;

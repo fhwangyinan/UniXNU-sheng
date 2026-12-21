@@ -83,6 +83,7 @@ typedef struct {
      * constant was not found, else the kernel's return). */
     volatile uint32_t host_clock;
     volatile int32_t host_clock_result;
+    volatile uint32_t output_mix_clips;       /* samples outside the PCM range before quantization */
 } ShengAudioDiag;
 /* After it, every distinct property access in the order the audio server made it: selector, then object << 24 | scope's first byte << 16 |
  * kind (1 set, 0 get) | 2 if it failed. */
@@ -106,6 +107,7 @@ typedef struct {
     uint32_t hardware[24]; /* muted startup failure only; see HALO adapter */
 } ShengAudioFault;
 #if defined(__cplusplus)
+static_assert(SHENG_AUDIO_DIAG_OFFSET + sizeof(ShengAudioDiag) <= SHENG_AUDIO_TRACE_OFFSET);
 static_assert(SHENG_AUDIO_TRACE_OFFSET + sizeof(ShengAudioTrace) <= SHENG_AUDIO_FAULT_OFFSET);
 static_assert(SHENG_AUDIO_FAULT_OFFSET + sizeof(ShengAudioFault) <= 4096);
 #endif
