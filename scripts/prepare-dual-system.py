@@ -16,5 +16,8 @@ assert source.count(original) == 1, "Unexpected root partition capacity"
 # Only capacity is used by the root image builder; actual GPT coordinates
 # are determined on the tablet and separately verified before flashing.
 first_lba = 3094592
-capacity = 256 * 2**30 // 4096
-board.write_text(source.replace(original, f'"last_lba" = {first_lba + capacity - 1}'))
+capacity = 700 * 2**30 // 4096
+source = source.replace(original, f'"last_lba" = {first_lba + capacity - 1}')
+original = '"data_gib" = 210'
+assert source.count(original) == 1, "Unexpected macOS Data seed size"
+board.write_text(source.replace(original, '"data_gib" = 670'))
