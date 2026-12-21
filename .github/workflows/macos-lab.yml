@@ -1,4 +1,4 @@
-name: sheng macOS dual system
+name: sheng macOS single system
 
 on:
   workflow_dispatch:
@@ -214,9 +214,9 @@ jobs:
             ${{ steps.refs.outputs.work_dir }}/tree/.cache/fakeroot
             ${{ steps.refs.outputs.work_dir }}/tree/build/xnu
 
-      - name: Select independent UniXNU partition
+      - name: Configure full-size userdata partition
         run: |
-          python3 device/scripts/prepare-dual-system.py
+          python3 device/scripts/prepare-single-system.py
 
       - name: Prepare installation
         working-directory: UniXNU
@@ -278,17 +278,17 @@ jobs:
           import json, pathlib, sys
           source = pathlib.Path(sys.argv[1])
           report = json.loads(source.read_text())
-          report['partition'] = 'unixnu'
-          report['minimum_partition_bytes'] = 700 * 2**30
-          report['flash_command'] = 'fastboot flash unixnu userdata-root.img'
-          pathlib.Path('artifacts/unixnu-root.json').write_text(json.dumps(report, indent=2) + '\n')
+          report['partition'] = 'userdata'
+          report['minimum_partition_bytes'] = 1043051819008
+          report['flash_command'] = 'fastboot flash userdata userdata-root.img'
+          pathlib.Path('artifacts/userdata-root.json').write_text(json.dumps(report, indent=2) + '\n')
           PY
             zstd -T0 -3 --sparse "$WORK_DIR/userdata/userdata-root.img" -o artifacts/userdata-root.img.zst
           fi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: sheng-macos-dual-system-${{ inputs.page_size }}
+          name: sheng-macos-single-system-${{ inputs.page_size }}
           path: artifacts/
           compression-level: 0
           retention-days: 3
